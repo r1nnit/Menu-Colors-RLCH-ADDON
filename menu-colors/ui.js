@@ -8,21 +8,26 @@
   var ID = "menu-colors";
   var TAB = "colors";
   var SLOTS = ["ground", "panel2", "line", "accent"];          // the 4 colours the game's theme engine takes
+  var FLUX = ["g1", "g2"];                                     // Velocity look only: the two ends of its gradient
   var EDIT = SLOTS.concat(["buttons", "text"]);                // + Buttons and Text, which this addon paints itself
-  var EXTRA = ["buttons", "text"];                             // these two can be "Auto"
-  var SLOT_NAME = { ground: "Background", panel2: "Panels", line: "Lines", accent: "Accent", buttons: "Buttons", text: "Text" };
+  var EXTRA = ["buttons", "text"].concat(FLUX);                // these can be "Auto"
+  var SLOT_NAME = { ground: "Background", panel2: "Panels", line: "Lines", accent: "Accent", buttons: "Buttons", text: "Text",
+    g1: "Gradient start", g2: "Gradient end" };
   var SLOT_HINT = {
     ground: "Behind everything",
     panel2: "Cards and windows",
     line: "Stripes, tabs and highlights",
     accent: "Main buttons and links",
     buttons: "Buttons, tiles and cards",
-    text: "Names, titles and all other text"
+    text: "Names, titles and all other text",
+    g1: "Card outlines, titles and the open tab fade from this color...",
+    g2: "...to this one"
   };
   var GAME = { ground: "#E4E4EA", panel2: "#FFFFFF", line: "#E8646C", accent: "#22C3D6" };
 
   var THEMES = [
     { name: "Game colors", c: GAME },
+    { name: "Velocity", c: { ground: "#0A0A12", panel2: "#14141F", line: "#FF3D8B", accent: "#7B61FF" } },
     { name: "Midnight", c: { ground: "#0E1320", panel2: "#1B2336", line: "#3D7BFF", accent: "#22C3D6" } },
     { name: "Blue team", c: { ground: "#0B1E3F", panel2: "#14305E", line: "#2F7BFF", accent: "#7FD4FF" } },
     { name: "Orange team", c: { ground: "#2A1405", panel2: "#45230B", line: "#FF7A1A", accent: "#FFC06B" } },
@@ -55,9 +60,12 @@
   // What the screen shows: the drag in progress, else what is saved.
   function live() {
     var s = saved();
-    if (draft) return { on: true, events: !!(s && s.events), bg: (s && s.bg) || "tint", colors: draft, custom: s && s.custom, recent: (s && s.recent) || [] };
+    if (draft) return { on: true, events: !!(s && s.events), bg: (s && s.bg) || "tint", style: (s && s.style) || "velocity",
+      motion: (s && s.motion) || "on", yapp: (s && s.yapp) || "mine", colors: draft, custom: s && s.custom, recent: (s && s.recent) || [] };
     return s;
   }
+  // The look: "velocity" (the revamp: gradient outlines and titles, lit background) or "classic" (the game's own shapes).
+  function look() { var l = live(); return (l && l.on && l.style !== "classic") ? "velocity" : (l && l.on ? "classic" : null); }
   function colors() { var l = live(); return (l && l.colors) || GAME; }
   function copy(c) {
     var o = {};
@@ -70,6 +78,8 @@
   function shown(c, k) {
     if (k === "buttons") return c.buttons || autoButtons(c.panel2);
     if (k === "text") return c.text || (inkFor(c.panel2) === "#fff" ? "#FFFFFF" : "#111111");
+    if (k === "g1") return c.g1 || c.accent;      // Auto: your Accent...
+    if (k === "g2") return c.g2 || c.line;        // ...fading to your Lines
     return c[k];
   }
   function isAuto(c, k) { return EXTRA.indexOf(k) >= 0 && !c[k]; }
@@ -143,6 +153,17 @@
     var c = hexToRgb(hex).map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.4 ? "#111" : "#fff";
   }
+  function mixHex(a, b) { var x = hexToRgb(a), y = hexToRgb(b); return rgbToHex([0, 1, 2].map(function (i) { return (x[i] + y[i]) / 2; })); }
+  // The colour itself if it reads on bg, else the same hue walked lighter (on dark) or darker (on light) until it does.
+  function readableOn(hex, bg) {
+    if (contrast(hex, bg) >= READABLE) return hex;
+    var c = rgbToHsl(hexToRgb(hex)), up = lum(bg) < 0.4, out = hex;
+    for (var i = 0; i < 25 && contrast(out, bg) < READABLE; i++) {
+      c[2] = up ? Math.min(100, c[2] + 4) : Math.max(0, c[2] - 4);
+      out = hslToHex(c[0], c[1], c[2]);
+    }
+    return contrast(out, bg) >= READABLE ? out : textOn(bg, null);
+  }
   function syncHsv() { hsv = rgbToHsv(hexToRgb(shown(colors(), slot)), hsv ? hsv[0] : 0); }
 
   // ---- the theme: handed to the game's own theme engine ----
@@ -173,7 +194,8 @@
   // Values this file paints on top of the game's. Taken off again before any other theme is painted, so
   // nothing of yours is left behind when you switch your colours off or an event takes over.
   var MINE = ["--raise", "--raise-line", "--raise-ink", "--plate", "--plate-ink", "--plate-dim", "--text", "--text-dim",
-    "--pre-text", "--blue-ink", "--card", "--card-hover"];
+    "--pre-text", "--blue-ink", "--card", "--card-hover", "--mc-acc-ink"]
+    .concat(["--mc-g1", "--mc-g2", "--mc-g1-ink", "--mc-g2-ink", "--mc-gx-ink"]);
   var origApplyTo = applyThemeTo;
   applyThemeTo = function (el, t) {
     try {
@@ -203,6 +225,14 @@
         }
         el.style.setProperty("--card", shadeOf(t.colors.panel2, 4));
         el.style.setProperty("--card-hover", shadeOf(b, 4));
+        // Velocity colours (only used by the Velocity look, harmless otherwise).
+        var pc = t.colors.panel2, g1 = shown(t.colors, "g1"), g2 = shown(t.colors, "g2");
+        el.style.setProperty("--mc-g1", g1);
+        el.style.setProperty("--mc-g2", g2);
+        el.style.setProperty("--mc-g1-ink", readableOn(g1, pc));   // the gradient for text, walked until it reads on your Panels
+        el.style.setProperty("--mc-g2-ink", readableOn(g2, pc));
+        el.style.setProperty("--mc-acc-ink", readableOn(t.colors.accent, pc));
+        el.style.setProperty("--mc-gx-ink", textOn(mixHex(g1, g2), null));   // text on a gradient fill
       }
     } catch (e) { console.error("[menu-colors] buttons", e); }
     return out;
@@ -217,8 +247,78 @@
   function bgClasses(root, mine) {
     var mode = mine ? ((live() && live().bg) || "tint") : null;
     root.classList.toggle("mc-on", mine);
+    var vel = mine && look() === "velocity";
+    root.classList.toggle("mc-vel", vel);
+    root.classList.toggle("mc-still", vel && live().motion === "off");
+    root.classList.toggle("mc-y", mine && live().yapp !== "own");
+    if (vel) markEdges();
+    syncY();
     ["tint", "solid", "picture"].forEach(function (m) { root.classList.toggle("mc-bg-" + m, mode === m); });
   }
+  // Velocity: each outer card, tile and panel gets the gradient outline, lit from a different corner (1 to 4, then round again).
+  var BOXES = ".card, .tile, .panel, .mc-box";
+  function markEdges() {
+    var app = document.getElementById("app");
+    if (!app) return;
+    var n = 0;
+    Array.prototype.forEach.call(app.querySelectorAll(BOXES), function (el) {
+      var outer = !(el.parentElement && el.parentElement.closest(BOXES));
+      if (!outer) { if (el.dataset.mcE) { delete el.dataset.mcE; el.classList.remove("mc-edged"); } return; }
+      var want = String((n++ % 4) + 1);
+      if (el.dataset.mcE !== want) el.dataset.mcE = want;
+      if (!el.classList.contains("mc-edged")) {
+        el.classList.add("mc-edged");
+        if (getComputedStyle(el).position === "static") el.classList.add("mc-rel");   // room for the outline ring
+      }
+    });
+  }
+  // ---- Y (the social site in Socials) ----
+  // Y carries its own white and black colour sets, written on .xs itself, so the hub's colours never reach it.
+  // With "Y app: My colors" every colour Y redeclares is copied onto it from the hub as it is painted now.
+  var Y_TOKENS = ["--ground", "--navy-0", "--navy-1", "--navy-2", "--navy-3", "--panel", "--panel-2", "--card", "--card-hover",
+    "--raise", "--raise-line", "--raise-ink", "--blue", "--blue-ink", "--text", "--text-dim", "--rule", "--accent", "--accent-ink",
+    "--neon", "--neon-ink", "--red", "--red-fill", "--red-ink", "--red-deep", "--red-deep-ink", "--teal", "--teal-ink", "--teal-deep",
+    "--teal-deep-ink", "--gold", "--gold-ink", "--gold-deep", "--gold-deep-ink", "--green", "--green-ink", "--taken", "--taken-ink",
+    "--line", "--head", "--accent-deep"];
+  var Y_SITES = ".xs, .xm-wrap";
+  function syncY() {
+    var root = document.documentElement, on = root.classList.contains("mc-y");
+    var cs = on ? getComputedStyle(root) : null;
+    var link = on ? (cs.getPropertyValue(root.classList.contains("mc-vel") ? "--mc-g1-ink" : "--mc-acc-ink") || "").trim() : "";
+    Array.prototype.forEach.call(document.querySelectorAll(Y_SITES), function (el) {
+      if (!on) {
+        if (el.dataset.mcY) { Y_TOKENS.concat(["--link"]).forEach(function (k) { el.style.removeProperty(k); }); delete el.dataset.mcY; }
+        return;
+      }
+      Y_TOKENS.forEach(function (k) {
+        var v = (cs.getPropertyValue(k) || "").trim();
+        if (v) el.style.setProperty(k, v); else el.style.removeProperty(k);
+      });
+      if (link) el.style.setProperty("--link", link);
+      el.dataset.mcY = "1";
+      // Y's own Light / Dark choice does nothing while it is painted: say so, under the choice.
+      var picks = el.querySelector(".xs-pick");
+      if (picks && !el.querySelector(".mc-ynote")) {
+        var note = document.createElement("div");
+        note.className = "xs-panel-note mc-ynote";
+        note.textContent = tl("Menu Colors is painting Y in your colors. To use Light or Dark here, set Y app to \"Y's own colors\" in the Colors tab.");
+        picks.parentElement.appendChild(note);
+      }
+    });
+  }
+  // Screens the game redraws in part (without a full render) get their edges too.
+  var edgeQueued = false;
+  try {
+    new MutationObserver(function () {
+      var r = document.documentElement;
+      if (edgeQueued || !r.classList.contains("mc-on")) return;
+      edgeQueued = true;
+      requestAnimationFrame(function () {
+        edgeQueued = false;
+        try { if (r.classList.contains("mc-vel")) markEdges(); syncY(); } catch (e) { /* */ }
+      });
+    }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+  } catch (e) { /* */ }
   // While dragging: repaint at once, without a full redraw (and without the game's 1 s fade).
   function paintNow() {
     var root = document.documentElement, t = myTheme();
@@ -248,7 +348,8 @@
   // Everything saved goes through here: what is already saved, with the changes in "over".
   function saveWith(over) {
     var s = saved() || {};
-    var next = { on: s.on !== false, events: !!s.events, bg: s.bg || "tint", colors: copy(s.colors || GAME),
+    var next = { on: s.on !== false, events: !!s.events, bg: s.bg || "tint", style: s.style || "velocity", motion: s.motion || "on", yapp: s.yapp || "mine",
+      colors: copy(s.colors || GAME),
       custom: s.custom || null, recent: s.recent || [] };
     Object.keys(over).forEach(function (k) { next[k] = over[k]; });
     save(next);
@@ -259,7 +360,12 @@
     saveWith({ on: true, colors: copy(cols), custom: copy(cols), recent: hex ? withRecent(s.recent, hex) : (s.recent || []) });
   }
   // A theme or your Custom preset picked: your Custom preset stays as it is.
-  function pick(cols) { saveWith({ on: true, colors: copy(cols) }); }
+  // A theme has no Velocity colours of its own: the ones you set stay.
+  function pick(cols) {
+    var c = copy(cols), now = colors();
+    FLUX.forEach(function (k) { if (!(k in cols)) c[k] = now[k] || null; });
+    saveWith({ on: true, colors: c });
+  }
   function setSlot(hex) {
     var c = copy(colors());
     c[slot] = hex;
@@ -273,7 +379,9 @@
     }).join("") + "</div>";
   }
   function same(a, b) { return SLOTS.every(function (k) { return a[k] === b[k]; }) && !b.buttons && !b.text; }
-  function sameAll(a, b) { return SLOTS.every(function (k) { return a[k] === b[k]; }) && (a.buttons || null) === (b.buttons || null) && (a.text || null) === (b.text || null); }
+  function sameAll(a, b) {
+    return SLOTS.every(function (k) { return a[k] === b[k]; }) && EXTRA.every(function (k) { return (a[k] || null) === (b[k] || null); });
+  }
 
   // Tell when your Text colour is swapped for a readable one somewhere.
   function readWarn(c) {
@@ -286,6 +394,8 @@
   }
   function tabHtml() {
     var l = live(), isOn = !!(l && l.on), c = colors();
+    var vel = (l && l.style) !== "classic", motion = (l && l.motion) || "on", yapp = (l && l.yapp) || "mine";
+    if (!vel && FLUX.indexOf(slot) >= 0) { slot = "accent"; hsv = null; }
     if (!hsv) syncHsv();
     var themes = THEMES.map(function (t, i) {
       var cur = isOn && same(t.c, c);
@@ -303,12 +413,19 @@
       var onB = bgMode === m;
       return '<button class="mc-seg' + (onB ? " on" : "") + '" data-action="mc-bg" data-bg="' + m + '" aria-pressed="' + onB + '"' + (isOn ? "" : " disabled") + ">" + esc(tl(name)) + "</button>";
     };
-    var slots = EDIT.map(function (k) {
+    var seg = function (act, key, val, cur, name) {
+      var onS = cur === val;
+      return '<button class="mc-seg' + (onS ? " on" : "") + '" data-action="' + act + '" data-' + key + '="' + val + '" aria-pressed="' + onS + '"' + (isOn ? "" : " disabled") + ">" + esc(tl(name)) + "</button>";
+    };
+    var slotBtn = function (k) {
       var sel = k === slot, val = shown(c, k), auto = isAuto(c, k);
       return '<button class="mc-slot' + (sel ? " on" : "") + '" data-action="mc-slot" data-slot="' + k + '" aria-pressed="' + sel + '" title="' + esc(tl(SLOT_HINT[k])) + '">' +
         '<span class="mc-chip" data-mc-chip="' + k + '" style="background:' + val + '"></span>' +
         '<span class="mc-slot-t"><b>' + esc(tl(SLOT_NAME[k])) + '</b><code data-mc-code="' + k + '">' + (auto ? esc(tl("Auto")) : val) + "</code></span></button>";
-    }).join("");
+    };
+    var slots = EDIT.map(slotBtn).join("");
+    var velSlots = vel ? '<div class="mc-h2">' + esc(tl("Velocity gradient")) + '</div><div class="mc-slots">' + FLUX.map(slotBtn).join("") +
+      '<div class="mc-grad" style="background:linear-gradient(90deg,' + shown(c, "g1") + "," + shown(c, "g2") + ')"></div></div>' : "";
     var sw = function (list) {
       return list.map(function (h) {
         return '<button class="mc-sw' + (h === shown(c, slot) && !isAuto(c, slot) ? " on" : "") + '" data-action="mc-sw" data-hex="' + h + '" style="background:' + h + '" title="' + h + '" aria-label="' + h + '"></button>';
@@ -323,9 +440,20 @@
       '<button class="btn mc-reset' + (resetArmed ? " armed" : "") + '" data-action="mc-reset"' + (saved() ? "" : " disabled") + ">" +
         esc(resetArmed ? tl("Click again to reset") : tl("Reset")) + "</button></div></div>" +
 
+      '<div class="mc-box"><div class="mc-h">' + esc(tl("Look")) + "</div>" +
+      '<div class="mc-segs">' + seg("mc-style", "style", "velocity", vel ? "velocity" : "classic", "Velocity") + seg("mc-style", "style", "classic", vel ? "velocity" : "classic", "Classic") + "</div>" +
+      '<div class="mc-note">' + esc(tl(vel ? "Gradient outlines and titles, a lit background and smooth motion, all in your colors." : "The game's own shapes, in your colors.")) + "</div>" +
+      (vel ? '<div class="mc-h2">' + esc(tl("Motion")) + '</div><div class="mc-segs">' +
+        seg("mc-motion", "motion", "on", motion, "On") + seg("mc-motion", "motion", "off", motion, "Off") + "</div>" +
+        '<div class="mc-note">' + esc(tl("Screens slide in, outlines spin under the mouse. Off for a still screen.")) + "</div>" : "") +
+      '<div class="mc-h2">' + esc(tl("Y app")) + '</div><div class="mc-segs">' +
+        seg("mc-yapp", "yapp", "mine", yapp, "My colors") + seg("mc-yapp", "yapp", "own", yapp, "Y's own colors") + "</div>" +
+      '<div class="mc-note">' + esc(tl(yapp === "own" ? "Y keeps its own Light or Dark look (Customize, inside Y)." : (vel ? "Y, the social site in Socials, gets your colors and the Velocity look." : "Y, the social site in Socials, gets your colors."))) + "</div>" +
+      "</div>" +
+
       '<div class="mc-box"><div class="mc-h">' + esc(tl("Themes")) + '</div><div class="mc-themes">' + themes + "</div></div>" +
 
-      '<div class="mc-box"><div class="mc-h">' + esc(tl("Your colors")) + '</div><div class="mc-slots">' + slots + "</div>" +
+      '<div class="mc-box"><div class="mc-h">' + esc(tl("Your colors")) + '</div><div class="mc-slots">' + slots + "</div>" + velSlots +
       '<div class="mc-edit">' +
       '<div class="mc-wheelcol">' +
       '<div class="mc-wheel" data-mc-drag="wheel"><canvas width="220" height="220" data-mc-canvas="wheel"></canvas><i class="mc-dot" data-mc-dot></i></div>' +
@@ -483,6 +611,103 @@
     "html.mc-on.mc-bg-tint.has-bg body::after{background:color-mix(in srgb, var(--ground) 72%, transparent)!important}" +
     "html.mc-on.mc-bg-solid body::before{display:none!important}" +
     "html.mc-on.mc-bg-solid.has-bg body::after{background:var(--ground)!important}" +
+    // ---- the Velocity look: everything from your colours (variables set above), nothing fixed ----
+    "@property --mc-ang{syntax:'<angle>';inherits:false;initial-value:0deg}" +
+    "@keyframes mc-spin{to{--mc-ang:360deg}}" +
+    "@keyframes mc-flow{to{background-position:200% 0}}" +
+    "@keyframes mc-in{from{opacity:0;transform:translateY(16px) scale(.985)}}" +
+    "html.mc-vel{--mc-hair:color-mix(in srgb, var(--text) 10%, transparent);--mc-grad:linear-gradient(90deg, var(--mc-g1), var(--mc-g2))}" +
+    // Cards, tiles and panels: rounder, a faint wash of your gradient at the top, and a thin gradient outline
+    // lit from one corner (each card from a different one).
+    "html.mc-vel #app .mc-edged:not(.active){background:linear-gradient(180deg, color-mix(in srgb, var(--mc-g1) 8%, transparent), transparent 140px), var(--panel-2)!important}" +
+    "html.mc-vel #app .mc-edged{border-radius:14px!important;border-color:transparent!important;box-shadow:0 14px 32px -16px rgba(0,0,0,.6);" +
+      "transition:transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s}" +
+    "html.mc-vel #app .mc-rel{position:relative}" +
+    "html.mc-vel #app .mc-edged::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:3;" +
+      "background:linear-gradient(var(--mc-a,135deg), var(--mc-g1), transparent 36%, transparent 64%, var(--mc-g2));" +
+      "-webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}" +
+    "html.mc-vel #app [data-mc-e='2']{--mc-a:225deg}html.mc-vel #app [data-mc-e='3']{--mc-a:45deg}html.mc-vel #app [data-mc-e='4']{--mc-a:315deg}" +
+    // Under the mouse: the card lifts, glows, and its outline turns into a spinning ring.
+    "html.mc-vel #app .mc-edged.clickable:hover{transform:translateY(-3px);box-shadow:0 20px 40px -16px color-mix(in srgb, var(--mc-g1) 60%, transparent)}" +
+    "html.mc-vel #app .mc-edged.clickable:hover::before{padding:2px;background:conic-gradient(from var(--mc-ang), var(--mc-g1), var(--mc-g2), transparent 55%, var(--mc-g1));animation:mc-spin 2.6s linear infinite}" +
+    // Titles: your gradient as the letters.
+    "html.mc-vel #app .mc-edged:not(.active):not(.world-tile) :is(.card-h,.tile-title,.panel-title,.sp-big,.mc-h){background:linear-gradient(90deg, var(--mc-g1-ink), var(--mc-g2-ink) 16em);" +
+      "-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.04em}" +
+    "html.mc-vel #app .mc-edged :is(.card-h,.tile-title,.panel-title,.sp-big,.mc-h) > *{-webkit-text-fill-color:currentColor}" +
+    // A short glowing gradient tab on each card's left edge, level with its title.
+    "html.mc-vel #app .mc-edged::after{content:'';position:absolute;left:0;top:15px;width:3px;height:20px;border-radius:0 3px 3px 0;pointer-events:none;z-index:3;" +
+      "background:linear-gradient(180deg, var(--mc-g1), var(--mc-g2));box-shadow:0 0 10px var(--mc-g1)}" +
+    "html.mc-vel #app .mc-edged :is(.mc-h){text-transform:uppercase;font-weight:800}" +
+    "html.mc-vel #app .mc-edged .card,html.mc-vel #app .mc-edged .tile{border-radius:10px}" +
+    // Tabs: a rounded bar; the open tab gets a glowing gradient underline that flows, and a soft lift of colour.
+    "html.mc-vel .nav{background:color-mix(in srgb, var(--panel-2) 80%, transparent)!important;border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--mc-hair)}" +
+    "html.mc-vel .nav button{color:var(--text-dim)}" +
+    "html.mc-vel .nav button:hover{color:var(--text);background:color-mix(in srgb, var(--text) 5%, transparent)}" +
+    "html.mc-vel .nav button.active,html.mc-vel .nav button.active:hover{color:var(--text);background:linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--mc-g1) 20%, transparent))}" +
+    "html.mc-vel .nav button.active::after{left:16px;right:16px;bottom:5px;height:3px;border-radius:3px;background:linear-gradient(90deg, var(--mc-g1), var(--mc-g2), var(--mc-g1));" +
+      "background-size:200% 100%;box-shadow:0 0 12px var(--mc-g1);animation:mc-flow 3s linear infinite}" +
+    // Name plate: your rating on a gradient; the stat strip with a gradient rule along its bottom.
+    "html.mc-vel .ident{background:var(--panel-2)!important;color:var(--text)!important}" +
+    "html.mc-vel .ident-club{color:var(--mc-g1-ink)!important}" +
+    "html.mc-vel .ident-ovr{background:linear-gradient(135deg, var(--mc-g1), var(--mc-g2))!important;color:var(--mc-gx-ink)!important}" +
+    "html.mc-vel .statstrip{background:linear-gradient(90deg, var(--mc-g1), var(--mc-g2)) bottom/100% 2px no-repeat, var(--panel-2)!important}" +
+    "html.mc-vel .ss-k{color:var(--mc-g2-ink)!important}" +
+    // Tables: header text in your gradient's start colour over a gradient rule; your own row lit from the left.
+    "html.mc-vel .tbl thead tr{background:linear-gradient(90deg, var(--mc-g1), var(--mc-g2)) bottom/100% 2px no-repeat}" +
+    "html.mc-vel .tbl thead th{color:var(--mc-g1-ink)!important;border-bottom-color:transparent!important;background-color:transparent!important}" +
+    "html.mc-vel .tbl tbody tr.me{background:linear-gradient(90deg, color-mix(in srgb, var(--mc-g1) 28%, transparent), transparent 75%)}" +
+    "html.mc-vel .tbl tbody tr.me td{background-color:transparent!important}" +
+    "html.mc-vel .tbl tbody tr:hover td{background-color:color-mix(in srgb, var(--text) 4%, transparent)}" +
+    "html.mc-vel .chip{background:color-mix(in srgb, var(--panel-2) 70%, transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--mc-g1) 45%, transparent);border-radius:12px}" +
+    "html.mc-vel .chip .v{color:var(--mc-g1-ink)}" +
+    // Background: two soft lights of your gradient colours in opposite corners, and faint speed lines.
+    "html.mc-on.mc-vel.mc-bg-tint.has-bg body::after{background:" +
+      "repeating-linear-gradient(115deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 26px)," +
+      "radial-gradient(70vw 65vh at 0% 0%, color-mix(in srgb, var(--mc-g1) 28%, transparent), transparent 70%)," +
+      "radial-gradient(70vw 70vh at 100% 100%, color-mix(in srgb, var(--mc-g2) 24%, transparent), transparent 70%)," +
+      "color-mix(in srgb, var(--ground) 78%, transparent)!important}" +
+    "html.mc-on.mc-vel.mc-bg-tint:not(.has-bg) body{background:" +
+      "repeating-linear-gradient(115deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 26px)," +
+      "radial-gradient(70vw 65vh at 0% 0%, color-mix(in srgb, var(--mc-g1) 24%, transparent), transparent 70%)," +
+      "radial-gradient(70vw 70vh at 100% 100%, color-mix(in srgb, var(--mc-g2) 20%, transparent), transparent 70%), var(--ground) fixed!important}" +
+    // A new screen slides in, card after card.
+    "html.mc-vel.mc-enter #app .mc-edged{animation:mc-in .5s cubic-bezier(.2,.8,.2,1) both}" +
+    "html.mc-vel.mc-enter #app [data-mc-e='2']{animation-delay:.06s}html.mc-vel.mc-enter #app [data-mc-e='3']{animation-delay:.12s}html.mc-vel.mc-enter #app [data-mc-e='4']{animation-delay:.18s}" +
+    // Motion off (or the system asks for less motion): everything stays still.
+    "html.mc-vel.mc-still #app .mc-edged,html.mc-vel.mc-still #app .mc-edged::before,html.mc-vel.mc-still .nav button.active::after{animation:none!important}" +
+    "html.mc-vel.mc-still #app .mc-edged.clickable:hover{transform:none}" +
+    "@media (prefers-reduced-motion: reduce){html.mc-vel #app .mc-edged,html.mc-vel #app .mc-edged::before,html.mc-vel .nav button.active::after{animation:none!important}html.mc-vel #app .mc-edged.clickable:hover{transform:none}}" +
+    // ---- Y in the Velocity look ----
+    "html.mc-vel.mc-y .office-window.ow-x .ow-panel{border:1.5px solid transparent!important;border-radius:20px!important;" +
+      "background:linear-gradient(var(--panel-2), var(--panel-2)) padding-box, linear-gradient(135deg, var(--mc-g1), transparent 40%, transparent 60%, var(--mc-g2)) border-box!important;" +
+      "box-shadow:0 30px 90px -30px color-mix(in srgb, var(--mc-g1) 55%, transparent)!important}" +
+    "html.mc-vel.mc-y .xs{background:radial-gradient(700px 460px at 0% 0%, color-mix(in srgb, var(--mc-g1) 14%, transparent), transparent 70%)," +
+      "radial-gradient(700px 520px at 100% 100%, color-mix(in srgb, var(--mc-g2) 12%, transparent), transparent 70%), var(--panel-2)}" +
+    "html.mc-vel.mc-y .xs-logo svg{fill:var(--mc-g1-ink);filter:drop-shadow(0 0 8px color-mix(in srgb, var(--mc-g1) 70%, transparent))}" +
+    "html.mc-vel.mc-y .xs-nav.on{background:linear-gradient(90deg, color-mix(in srgb, var(--mc-g1) 24%, transparent), transparent 90%)}" +
+    "html.mc-vel.mc-y .xs-nav.on .xs-ico{stroke:var(--mc-g1-ink)}" +
+    "html.mc-vel.mc-y :is(.xs-post,.xm-post){background:linear-gradient(120deg, var(--mc-g1), var(--mc-g2), var(--mc-g1));background-size:200% 100%;color:var(--mc-gx-ink);" +
+      "box-shadow:0 8px 24px -8px color-mix(in srgb, var(--mc-g1) 70%, transparent);transition:background-position .6s, transform .2s}" +
+    "html.mc-vel.mc-y :is(.xs-post,.xm-post):hover{background:linear-gradient(120deg, var(--mc-g1), var(--mc-g2), var(--mc-g1));background-size:200% 100%;background-position:100% 0;transform:translateY(-1px)}" +
+    "html.mc-vel.mc-y .xs-tab.on::after{width:72px;background:linear-gradient(90deg, var(--mc-g1), var(--mc-g2));box-shadow:0 0 10px var(--mc-g1)}" +
+    "html.mc-vel.mc-y :is(.xs-head-title,.xs-box-h){background:linear-gradient(90deg, var(--mc-g1-ink), var(--mc-g2-ink) 12em);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}" +
+    "html.mc-vel.mc-y :is(.xs-head-title,.xs-box-h) > *{-webkit-text-fill-color:currentColor}" +
+    "html.mc-vel.mc-y .xs-box{border:1.5px solid transparent;background:linear-gradient(180deg, color-mix(in srgb, var(--mc-g1) 9%, var(--card)), var(--card) 130px) padding-box," +
+      "linear-gradient(135deg, var(--mc-g1), transparent 38%, transparent 62%, var(--mc-g2)) border-box}" +
+    "html.mc-vel.mc-y .xs-feed .x-post{transition:background .2s}" +
+    "html.mc-vel.mc-y .xs-feed .x-post:hover{background:linear-gradient(90deg, color-mix(in srgb, var(--mc-g1) 10%, transparent), transparent 80%)}" +
+    "html.mc-vel.mc-y .xs-feed .x-post .chat-face{box-shadow:0 0 0 2px var(--panel-2), 0 0 0 3.5px color-mix(in srgb, var(--mc-g1) 75%, transparent)}" +
+    "html.mc-vel.mc-y .xs-follow:not(.ghost):not(.on){background:linear-gradient(120deg, var(--mc-g1), var(--mc-g2));color:var(--mc-gx-ink)}" +
+    "html.mc-vel.mc-y .xs-follow:not(.ghost):not(.on):hover{filter:brightness(1.1)}" +
+    "html.mc-vel.mc-y :is(.xs-follow.ghost,.xs-follow.on){box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--mc-g1) 70%, transparent)}" +
+    "html.mc-vel.mc-y .xs-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--mc-g1)}" +
+    "html.mc-vel.mc-y .xs-pick.on{border-color:var(--mc-g1)}" +
+    "html.mc-vel.mc-y .xs-box-more{color:var(--mc-g1-ink)}" +
+    "html.mc-vel.mc-y .xs-note.fresh{background:linear-gradient(90deg, color-mix(in srgb, var(--mc-g1) 18%, var(--panel-2)), var(--panel-2) 85%);box-shadow:inset 3px 0 0 var(--mc-g1)}" +
+    "html.mc-vel.mc-y .xc-msg.mine .xc-bubble{background:linear-gradient(135deg, var(--mc-g1), var(--mc-g2));color:var(--mc-gx-ink)}" +
+    "html.mc-vel.mc-still.mc-y :is(.xs-post,.xm-post){transition:none}" +
+    ".mc-ynote{margin-top:10px;font-weight:700}" +
+    ".mc-grad{grid-column:1/-1;height:10px;border-radius:5px;margin-top:2px}" +
     // Modifier (by Filiphi) paints a few of its screens with fixed colours: give those yours when your colours are on.
     "html.mc-on .dg{background:var(--ground)!important;color:var(--text)!important}" +
     "html.mc-on .dg-h{background:var(--panel-2)!important;color:var(--text)!important}" +
@@ -516,9 +741,23 @@
     if (box && keepScroll) box.scrollTop = keepScroll;
     drawAll();
   }
+  var lastTab = null, enterTimer = 0;
   var origRender = render;
   render = function () {
     var out = origRender.apply(this, arguments);
+    // Velocity: a new screen slides in (only when you change tab, not on every redraw).
+    try {
+      var root = document.documentElement;
+      if (root.classList.contains("mc-vel")) {
+        markEdges();
+        if (lastTab !== null && tab !== lastTab && !root.classList.contains("mc-still")) {
+          root.classList.add("mc-enter");
+          clearTimeout(enterTimer);
+          enterTimer = setTimeout(function () { root.classList.remove("mc-enter"); }, 900);
+        }
+      }
+      lastTab = tab;
+    } catch (e) { /* */ }
     try { afterRender(); } catch (e) { console.error("[menu-colors]", e); }
     return out;
   };
@@ -539,6 +778,12 @@
       if (t) { pick(t.c); hsv = null; }
     } else if (a === "mc-custom") {
       if (s && s.custom) { pick(s.custom); hsv = null; }
+    } else if (a === "mc-style") {
+      saveWith({ style: el.dataset.style === "classic" ? "classic" : "velocity" });
+    } else if (a === "mc-yapp") {
+      saveWith({ yapp: el.dataset.yapp === "own" ? "own" : "mine" });
+    } else if (a === "mc-motion") {
+      saveWith({ motion: el.dataset.motion === "off" ? "off" : "on" });
     } else if (a === "mc-bg") {
       saveWith({ bg: el.dataset.bg });
     } else if (a === "mc-slot") {

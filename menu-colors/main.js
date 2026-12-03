@@ -3,7 +3,10 @@
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const SLOTS = ["ground", "panel2", "line", "accent"];
-const EXTRA = ["buttons", "text"];          // null = "Auto"
+const EXTRA = ["buttons", "text", "g1", "g2"];   // null = "Auto" (g1, g2: the Velocity look's gradient)
+const STYLES = ["velocity", "classic"];     // the look: Velocity (gradient outlines, lit background, motion) or the game's own shapes
+const MOTION = ["on", "off"];
+const YAPP = ["mine", "own"];               // Y (the social site): painted in your colours, or left with its own
 const BG = ["tint", "solid", "picture"];    // how the page background uses your Background colour
 
 function cleanHex(v) { return typeof v === "string" && HEX.test(v) ? v.toUpperCase() : null; }
@@ -30,6 +33,9 @@ function normalize(input) {
     on: src.on !== false,
     events: !!src.events,
     bg: BG.indexOf(src.bg) >= 0 ? src.bg : "tint",
+    style: STYLES.indexOf(src.style) >= 0 ? src.style : "velocity",
+    motion: MOTION.indexOf(src.motion) >= 0 ? src.motion : "on",
+    yapp: YAPP.indexOf(src.yapp) >= 0 ? src.yapp : "mine",
     colors,
     custom: cleanColors(src.custom),       // your own preset, shown next to the themes
     recent: recent.filter((c, i) => recent.indexOf(c) === i).slice(0, 12)
