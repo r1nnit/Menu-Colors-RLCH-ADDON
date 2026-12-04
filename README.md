@@ -6,7 +6,7 @@ Change the hub's menu colors to anything you want. Adds a **Colors** tab next to
 
 ## Features
 
-- **Look (new in 2.0):** *Velocity* (default) — rounder cards with a thin outline in your gradient, gradient titles, a glowing gradient underline on the open tab, your rating on a gradient, and a background lit by your gradient colors with faint speed lines. Motion (optional): screens slide in card by card, and cards lift with a spinning outline under the mouse. *Classic* — the game's own shapes in your colors.
+- **Look (new in 2.0):** *Velocity* (default) — rounder cards with a thin outline in your gradient, gradient titles, a glowing gradient underline on the open tab, your rating on a gradient, and a background lit by your gradient colors with faint speed lines. Motion (optional): screens slide in card by card, and cards lift and their outline lights up under the mouse. *Classic* — the game's own shapes in your colors.
 - **Y app:** Y, the social site in Socials, takes your colors (and the Velocity look) too, or keeps its own Light/Dark look.
 - **Velocity gradient:** Gradient start (Auto = Accent) and Gradient end (Auto = Lines), or any colors you pick.
 - **Themes:** 13 ready-made looks (Velocity, Midnight, Blue team, Orange team, Forest, Crimson, Royal, Gold, Neon, Mono, Ice, Rose) plus the game's own colors.
