@@ -10,7 +10,7 @@ A "Colors" tab (next to Setup) to revamp the hub's look and change its colors at
     have a gradient rule, your own row is lit from the left, and the background gets two soft lights in your
     gradient colors with faint speed lines.
     Motion (can be turned off): a new screen slides in card by card, and a card under the mouse lifts and
-    its outline turns into a spinning ring. Your system's "reduce motion" setting is respected.
+    its outline lights up with your gradient running around it. Your system's "reduce motion" setting is respected.
   Classic - the game's own shapes, in your colors (how Menu Colors looked before 2.0).
 - Y app (new in 2.0): Y, the social site in Socials, takes your colors too (My colors, default), or keeps
   its own Light/Dark look (Y's own colors). In Velocity it also gets the look: a gradient-edged window with
@@ -53,3 +53,7 @@ Good to know
 
 Install
 Put the "menu-colors" folder in Documents\RLC Hub Addon Manager\addons and restart RLC Hub Addon Manager.
+
+Changes in 2.0.1
+- Fixed: loading a save could leave the hub on a blank dark screen (it froze while fading into the career's colors).
+  The hover effect on cards no longer uses the browser feature that caused it; it now runs your gradient around the outline.

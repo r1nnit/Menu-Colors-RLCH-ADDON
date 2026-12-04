@@ -445,7 +445,7 @@
       '<div class="mc-note">' + esc(tl(vel ? "Gradient outlines and titles, a lit background and smooth motion, all in your colors." : "The game's own shapes, in your colors.")) + "</div>" +
       (vel ? '<div class="mc-h2">' + esc(tl("Motion")) + '</div><div class="mc-segs">' +
         seg("mc-motion", "motion", "on", motion, "On") + seg("mc-motion", "motion", "off", motion, "Off") + "</div>" +
-        '<div class="mc-note">' + esc(tl("Screens slide in, outlines spin under the mouse. Off for a still screen.")) + "</div>" : "") +
+        '<div class="mc-note">' + esc(tl("Screens slide in, outlines light up under the mouse. Off for a still screen.")) + "</div>" : "") +
       '<div class="mc-h2">' + esc(tl("Y app")) + '</div><div class="mc-segs">' +
         seg("mc-yapp", "yapp", "mine", yapp, "My colors") + seg("mc-yapp", "yapp", "own", yapp, "Y's own colors") + "</div>" +
       '<div class="mc-note">' + esc(tl(yapp === "own" ? "Y keeps its own Light or Dark look (Customize, inside Y)." : (vel ? "Y, the social site in Socials, gets your colors and the Velocity look." : "Y, the social site in Socials, gets your colors."))) + "</div>" +
@@ -612,8 +612,8 @@
     "html.mc-on.mc-bg-solid body::before{display:none!important}" +
     "html.mc-on.mc-bg-solid.has-bg body::after{background:var(--ground)!important}" +
     // ---- the Velocity look: everything from your colours (variables set above), nothing fixed ----
-    "@property --mc-ang{syntax:'<angle>';inherits:false;initial-value:0deg}" +
-    "@keyframes mc-spin{to{--mc-ang:360deg}}" +
+    // (No @property here: registering one while the game fades its own registered colours froze the hub on loading a save.)
+    "@keyframes mc-run{to{background-position:300% 0}}" +
     "@keyframes mc-flow{to{background-position:200% 0}}" +
     "@keyframes mc-in{from{opacity:0;transform:translateY(16px) scale(.985)}}" +
     "html.mc-vel{--mc-hair:color-mix(in srgb, var(--text) 10%, transparent);--mc-grad:linear-gradient(90deg, var(--mc-g1), var(--mc-g2))}" +
@@ -627,9 +627,9 @@
       "background:linear-gradient(var(--mc-a,135deg), var(--mc-g1), transparent 36%, transparent 64%, var(--mc-g2));" +
       "-webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}" +
     "html.mc-vel #app [data-mc-e='2']{--mc-a:225deg}html.mc-vel #app [data-mc-e='3']{--mc-a:45deg}html.mc-vel #app [data-mc-e='4']{--mc-a:315deg}" +
-    // Under the mouse: the card lifts, glows, and its outline turns into a spinning ring.
+    // Under the mouse: the card lifts, glows, and its outline lights up and runs around it.
     "html.mc-vel #app .mc-edged.clickable:hover{transform:translateY(-3px);box-shadow:0 20px 40px -16px color-mix(in srgb, var(--mc-g1) 60%, transparent)}" +
-    "html.mc-vel #app .mc-edged.clickable:hover::before{padding:2px;background:conic-gradient(from var(--mc-ang), var(--mc-g1), var(--mc-g2), transparent 55%, var(--mc-g1));animation:mc-spin 2.6s linear infinite}" +
+    "html.mc-vel #app .mc-edged.clickable:hover::before{padding:2px;background:linear-gradient(90deg, var(--mc-g1), var(--mc-g2), transparent, var(--mc-g1), var(--mc-g2), transparent, var(--mc-g1));background-size:300% 100%;animation:mc-run 2.6s linear infinite}" +
     // Titles: your gradient as the letters.
     "html.mc-vel #app .mc-edged:not(.active):not(.world-tile) :is(.card-h,.tile-title,.panel-title,.sp-big,.mc-h){background:linear-gradient(90deg, var(--mc-g1-ink), var(--mc-g2-ink) 16em);" +
       "-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.04em}" +

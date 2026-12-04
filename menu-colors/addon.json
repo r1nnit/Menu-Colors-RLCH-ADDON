@@ -2,7 +2,7 @@
   "id": "menu-colors",
   "name": "Menu Colors",
   "author": "r1nnit",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Revamps the hub's look: the Velocity style (gradient outlines and titles, a lit background, smooth motion) or the classic one, also on Y, the social site in Socials, in colors you pick - ready-made themes, your own Custom preset, swatches and a full color wheel. Works with the game's screens and with addons built on its colors, like Modifier.",
   "game": "0.2.0-beta.35",
   "license": "MIT",
@@ -82,7 +82,6 @@
       "On": "Activées",
       "Off": "Désactivées",
       "Gradient outlines and titles, a lit background and smooth motion, all in your colors.": "Contours et titres en dégradé, fond éclairé et animations fluides, le tout dans vos couleurs.",
-      "Screens slide in, outlines spin under the mouse. Off for a still screen.": "Les écrans glissent à l'ouverture, les contours tournent sous la souris. Désactivez pour un écran fixe.",
       "Velocity gradient": "Dégradé Velocity",
       "Gradient start": "Début du dégradé",
       "Gradient end": "Fin du dégradé",
@@ -94,7 +93,8 @@
       "Y keeps its own Light or Dark look (Customize, inside Y).": "Y garde son propre style Clair ou Sombre (Personnaliser, dans Y).",
       "Y, the social site in Socials, gets your colors and the Velocity look.": "Y, le réseau social de l'onglet Réseaux, prend vos couleurs et le style Velocity.",
       "Y, the social site in Socials, gets your colors.": "Y, le réseau social de l'onglet Réseaux, prend vos couleurs.",
-      "Menu Colors is painting Y in your colors. To use Light or Dark here, set Y app to \"Y's own colors\" in the Colors tab.": "Menu Colors peint Y avec vos couleurs. Pour utiliser Clair ou Sombre ici, réglez Appli Y sur « Couleurs de Y » dans l'onglet Couleurs."
+      "Menu Colors is painting Y in your colors. To use Light or Dark here, set Y app to \"Y's own colors\" in the Colors tab.": "Menu Colors peint Y avec vos couleurs. Pour utiliser Clair ou Sombre ici, réglez Appli Y sur « Couleurs de Y » dans l'onglet Couleurs.",
+      "Screens slide in, outlines light up under the mouse. Off for a still screen.": "Les écrans glissent à l'ouverture, les contours s'illuminent sous la souris. Désactivez pour un écran fixe."
     }
   }
 }
