@@ -56,7 +56,35 @@
 
   function on() { return typeof window.__hubPlusOn !== "function" || window.__hubPlusOn(ID); }
   function career() { return (S && S.career) || null; }
-  function saved() { return (S && S.menuColors) || null; }
+  // In a career: the colours saved in it. With no career loaded (the start screens, Kick Off, the World editor): the
+  // colours of the last career you loaded with Menu Colors, kept in this window's own storage (not in any save).
+  function saved() { return career() ? ((S && S.menuColors) || null) : lastColors(); }
+  var LAST = "menu-colors:last";
+  var lastText;   // what was last written, so loading the same career again does not write again
+  function lastColors() {
+    try {
+      var x = JSON.parse(localStorage.getItem(LAST) || "null");
+      if (!x || typeof x !== "object") return null;
+      if (x.on === false) return { on: false };
+      var c = {}, ok = true;
+      SLOTS.forEach(function (k) { c[k] = cleanHex(x.colors && x.colors[k]); if (!c[k]) ok = false; });
+      if (!ok) return null;
+      EXTRA.forEach(function (k) { c[k] = (x.colors && x.colors[k]) ? cleanHex(x.colors[k]) : null; });
+      return { on: true, events: false, bg: ["tint", "solid", "picture"].indexOf(x.bg) >= 0 ? x.bg : "tint",
+        style: x.style === "classic" ? "classic" : "velocity", motion: x.motion === "off" ? "off" : "on", yapp: "mine",
+        colors: c, custom: null, recent: [] };
+    } catch (e) { return null; }
+  }
+  // Called on every paint while a career with Menu Colors is loaded: what it shows is what the start screens get next.
+  function rememberLast() {
+    if (!career() || !on()) return;
+    var s = (S && S.menuColors) || null;
+    var keep = !s ? null : s.on === false ? { on: false } : { on: true, bg: s.bg, style: s.style, motion: s.motion, colors: s.colors };
+    var text = keep ? JSON.stringify(keep) : "";
+    if (text === lastText) return;
+    lastText = text;
+    try { if (keep) localStorage.setItem(LAST, text); else localStorage.removeItem(LAST); } catch (e) { /* storage off: start screens keep the game's look */ }
+  }
   // What the screen shows: the drag in progress, else what is saved.
   function live() {
     var s = saved();
@@ -194,7 +222,8 @@
   // Values this file paints on top of the game's. Taken off again before any other theme is painted, so
   // nothing of yours is left behind when you switch your colours off or an event takes over.
   var MINE = ["--raise", "--raise-line", "--raise-ink", "--plate", "--plate-ink", "--plate-dim", "--text", "--text-dim",
-    "--pre-text", "--blue-ink", "--card", "--card-hover", "--mc-acc-ink"]
+    "--pre-text", "--blue-ink", "--card", "--card-hover", "--mc-acc-ink",
+    "--mc-line-ink", "--mc-line-txt", "--mc-line-gtxt", "--mc-acc-gtxt", "--mc-ground-ink", "--mc-raise-dim"]
     .concat(["--mc-g1", "--mc-g2", "--mc-g1-ink", "--mc-g2-ink", "--mc-gx-ink"]);
   var origApplyTo = applyThemeTo;
   applyThemeTo = function (el, t) {
@@ -233,6 +262,14 @@
         el.style.setProperty("--mc-g2-ink", readableOn(g2, pc));
         el.style.setProperty("--mc-acc-ink", readableOn(t.colors.accent, pc));
         el.style.setProperty("--mc-gx-ink", textOn(mixHex(g1, g2), null));   // text on a gradient fill
+        // For the start screens and Kick Off, which have their own palette (white tiles, coral, slate):
+        var gr = t.colors.ground, ln = t.colors.line;
+        el.style.setProperty("--mc-line-ink", textOn(ln, null));                // text on a Lines fill
+        el.style.setProperty("--mc-line-txt", readableOn(ln, pc));              // Lines as text on your Panels
+        el.style.setProperty("--mc-line-gtxt", readableOn(ln, gr));             // ... and on your Background
+        el.style.setProperty("--mc-acc-gtxt", readableOn(t.colors.accent, gr));
+        el.style.setProperty("--mc-ground-ink", textOn(gr, tx));                // text right on your Background
+        el.style.setProperty("--mc-raise-dim", dim(ink));                       // the quieter text on Buttons
       }
     } catch (e) { console.error("[menu-colors] buttons", e); }
     return out;
@@ -240,6 +277,7 @@
   var origApply = applyTheme;
   applyTheme = function () {
     var out = origApply.apply(this, arguments);
+    try { rememberLast(); } catch (e) { /* */ }
     try { bgClasses(document.documentElement, !!myTheme()); } catch (e) { /* */ }
     return out;
   };
@@ -247,6 +285,7 @@
   function bgClasses(root, mine) {
     var mode = mine ? ((live() && live().bg) || "tint") : null;
     root.classList.toggle("mc-on", mine);
+    root.classList.toggle("mc-menu", mine && !career());   // the start screens and Kick Off, with your last career's colours
     var vel = mine && look() === "velocity";
     root.classList.toggle("mc-vel", vel);
     root.classList.toggle("mc-still", vel && live().motion === "off");
@@ -434,7 +473,7 @@
     var recent = (l && l.recent) || [];
     return '<div class="mc">' +
       '<div class="mc-head"><div><div class="mc-title">' + esc(tl("Menu colors")) + "</div>" +
-      '<div class="mc-sub">' + esc(tl("Pick a theme, or set each color yourself. Saved with this career.")) + "</div></div>" +
+      '<div class="mc-sub">' + esc(tl("Pick a theme, or set each color yourself. Saved with this career.")) + " " + esc(tl("The start screens and Kick Off use the colors of the last career you loaded.")) + "</div></div>" +
       '<div class="mc-tools">' +
       '<label class="mc-switch"><input type="checkbox" data-action="mc-on"' + (isOn ? " checked" : "") + "><span></span>" + esc(tl("Use my colors")) + "</label>" +
       '<button class="btn mc-reset' + (resetArmed ? " armed" : "") + '" data-action="mc-reset"' + (saved() ? "" : " disabled") + ">" +
@@ -708,6 +747,93 @@
     "html.mc-vel.mc-still.mc-y :is(.xs-post,.xm-post){transition:none}" +
     ".mc-ynote{margin-top:10px;font-weight:700}" +
     ".mc-grad{grid-column:1/-1;height:10px;border-radius:5px;margin-top:2px}" +
+    // ---- The start screens and Kick Off. They have their own palette (white tiles, coral, slate, red): each part
+    // takes the matching colour of yours. Lines = coral and red, Panels = white tiles, Buttons = slate, Accent = the away side.
+    // Page background, as on your other screens: tinted picture, solid colour or the game's picture.
+    "html.mc-on.mc-bg-tint :is(.pm,.pre){background:linear-gradient(color-mix(in srgb, var(--ground) 72%, transparent), color-mix(in srgb, var(--ground) 72%, transparent))," +
+      "#d8d9da url('art/backgrounds/WhiteThemeBackground.png') center / cover no-repeat!important}" +
+    "html.mc-on.mc-bg-solid :is(.pm,.pre){background:var(--ground)!important}" +
+    "html.mc-on.mc-vel.mc-bg-tint :is(.pm,.pre){background:" +
+      "radial-gradient(70vw 65vh at 0% 0%, color-mix(in srgb, var(--mc-g1) 24%, transparent), transparent 70%)," +
+      "radial-gradient(70vw 70vh at 100% 100%, color-mix(in srgb, var(--mc-g2) 20%, transparent), transparent 70%)," +
+      "linear-gradient(color-mix(in srgb, var(--ground) 78%, transparent), color-mix(in srgb, var(--ground) 78%, transparent))," +
+      "#d8d9da url('art/backgrounds/WhiteThemeBackground.png') center / cover no-repeat!important}" +
+    "html.mc-on.mc-vel.mc-bg-solid :is(.pm,.pre){background:" +
+      "radial-gradient(70vw 65vh at 0% 0%, color-mix(in srgb, var(--mc-g1) 22%, transparent), transparent 70%)," +
+      "radial-gradient(70vw 70vh at 100% 100%, color-mix(in srgb, var(--mc-g2) 18%, transparent), transparent 70%), var(--ground)!important}" +
+    // The start screens' own colour names, pointed at yours.
+    "html.mc-on .pm{--pm-coral:var(--line);--pm-white:var(--panel-2);--pm-red:var(--mc-line-txt);--pm-ink:var(--text)}" +
+    "html.mc-on .ko{--ko-slate:var(--raise);--ko-slate-2:color-mix(in srgb, var(--raise) 84%, #000);color:var(--mc-ground-ink)!important}" +
+    "html.mc-on .pre{--pre-panel:var(--raise);--pre-panel-2:color-mix(in srgb, var(--raise) 88%, #000);--pre-white:var(--panel-2);--pre-ink:var(--mc-ground-ink);" +
+      "--pre-text:var(--raise-ink);--pre-dim:var(--mc-raise-dim);--pre-red:var(--line);--pre-back:color-mix(in srgb, var(--raise) 80%, #000)}" +
+    "html.mc-on .pre :is(.pick-mid,.pick-right,.pre-form){color:var(--raise-ink)!important;--pre-dim:var(--mc-raise-dim);--pre-text:var(--raise-ink)}" +
+    // Text right on the page background.
+    "html.mc-on .pre :is(.pre-title,.pre-empty,.pre-note:not(.pre-form .pre-note),.pick-leagues-k){color:var(--mc-ground-ink)!important}" +
+    "html.mc-on :is(.pre-back,.pre-hint){color:var(--mc-ground-ink)!important}" +
+    "html.mc-on :is(.pre-back,.pre-hint):hover{color:var(--mc-line-gtxt)!important}" +
+    "html.mc-on :is(.pre-back,.pre-hint):hover .pre-key{background:var(--line)!important;border-color:var(--line)!important;color:var(--mc-line-ink)!important}" +
+    "html.mc-on .ko-side-k.home{color:var(--mc-line-gtxt)!important}html.mc-on .ko-side-k.away{color:var(--mc-acc-gtxt)!important}" +
+    // Slate (Buttons): the bar over the tiles, grey buttons, saves, panels and windows.
+    "html.mc-on .pm-crumb,html.mc-on .pm-crumb :is(.pm-crumb-a,.pm-crumb-sep){background-color:var(--raise);color:var(--raise-ink)!important}" +
+    "html.mc-on :is(.pre,.pm) .btn.ghost{background:var(--raise)!important;color:var(--raise-ink)!important}" +
+    "html.mc-on :is(.pre,.pm) .btn.ghost:hover,html.mc-on .pre :is(.pre-save-open,.pre-save-edit,.pre-save-alt,.pick-league-chip):hover{background:color-mix(in srgb, var(--raise) 86%, #000)!important}" +
+    "html.mc-on .pre :is(.pre-save-open,.pre-save-edit,.pre-save-alt,.pick-league-chip,.pick-league-select){color:var(--raise-ink)!important}" +
+    "html.mc-on .pre .pick-league-chip.on{background:color-mix(in srgb, var(--raise) 70%, #000)!important}" +
+    "html.mc-on .pre :is(.pre-save-sub,.pick-league-year){color:var(--mc-raise-dim)!important}" +
+    "html.mc-on .pre.wed > .wed-top{background:color-mix(in srgb, var(--raise) 78%, #000)!important}" +
+    "html.mc-on .pre.wed > .wed-body{background:linear-gradient(180deg, var(--raise), color-mix(in srgb, var(--raise) 84%, #000))!important}" +
+    "html.mc-on .pre-select option,html.mc-on .ko :is(.ko-form .pre-select option,.ko-pick option){background:var(--panel-2)!important;color:var(--text)!important}" +
+    "html.mc-on .ko-mid{background:linear-gradient(180deg, color-mix(in srgb, var(--raise) 85%, transparent), var(--raise))!important}" +
+    "html.mc-on .ko-window{background:linear-gradient(180deg, var(--raise), color-mix(in srgb, var(--raise) 78%, #000))!important}" +
+    "html.mc-on .ko-pick .pre-select{background:var(--raise)!important}" +
+    "html.mc-on :is(.ko,.ko-window) :is(.ko-mid,.ko-pill,.ko-pick .pre-select,.ko-trio,.ko-panel,.ko-set,.ko-row,.ko-kit,.ko-btn,.ko-list-club,.ko-q,.ko-drive,.ko-any)," +
+      "html.mc-on :is(.ko-window,.ko-window .ko-x,.ko-form input:not([type='range']),.ko-form .pre-select){color:var(--raise-ink)!important}" +
+    // The rows and fields on slate: a see-through layer of the text colour (the game's fixed black one goes muddy on light Buttons).
+    "html.mc-on :is(.ko-row,.ko-kit,.ko-list-club,.ko-btn:not(.red),.ko-q,.ko-form input:not([type='range']),.ko-form .pre-select,.ko-set-note){background:color-mix(in srgb, var(--raise-ink) 10%, transparent)!important}" +
+    "html.mc-on .ko-set-row:nth-child(even),html.mc-on .ko-row.on .ko-drive:not(.on){background:color-mix(in srgb, var(--raise-ink) 7%, transparent)!important}" +
+    "html.mc-on :is(.ko-row,.ko-kit,.ko-btn:not(.red)):hover:not(:disabled),html.mc-on .ko-drive:not(.on){background:color-mix(in srgb, var(--raise-ink) 18%, transparent)!important}" +
+    "html.mc-on :is(.ko-q,.ko-form input:not([type='range']),.ko-form .pre-select){border-color:color-mix(in srgb, var(--raise-ink) 35%, transparent)!important}" +
+    "html.mc-on :is(.ko-mid-k,.ko-panel-sub,.ko-panel-k,.ko-note,.ko-list-k,.ko-list-note,.ko-set-note),html.mc-on .ko-q::placeholder{color:var(--mc-raise-dim)!important}" +
+    "html.mc-on :is(.ko-row.on,.ko-kit.on,.ko-set-row.on){background:var(--panel-2)!important;color:var(--text)!important;border-left-color:var(--line)!important}" +
+    // The list screens (saves, worlds): one slate panel with rows.
+    "html.mc-on .pl-panel{background:linear-gradient(180deg, var(--raise), color-mix(in srgb, var(--raise) 84%, #000))!important;color:var(--raise-ink)!important}" +
+    "html.mc-on .pl-head{background:color-mix(in srgb, var(--raise-ink) 5%, transparent)!important}" +
+    "html.mc-on :is(.pl-title,.pl-cols,.pl-act){background:color-mix(in srgb, var(--raise-ink) 10%, transparent)!important}" +
+    "html.mc-on .pl-act:hover:not(:disabled){background:color-mix(in srgb, var(--raise-ink) 18%, transparent)!important}" +
+    "html.mc-on .pl-row{background:color-mix(in srgb, var(--raise-ink) 7%, var(--raise))!important}" +
+    "html.mc-on .pl-row:nth-child(even){background:color-mix(in srgb, var(--raise-ink) 3%, var(--raise))!important}" +
+    "html.mc-on .pl-row:hover{background:color-mix(in srgb, var(--raise-ink) 14%, var(--raise))!important}" +
+    "html.mc-on .pl-row.on{background:var(--panel-2)!important;color:var(--text)!important;border-left-color:var(--line)!important}" +
+    "html.mc-on .pl-row.on .pl-act{background:color-mix(in srgb, var(--text) 8%, transparent)!important}" +
+    "html.mc-on .pl-head-rule{background:color-mix(in srgb, var(--raise-ink) 35%, transparent)!important}" +
+    "html.mc-on :is(.pl-head-v,.pl-head-world,.pl-head-club-sub,.pl-next-sub,.pl-stat-k,.pl-head-intro,.pl-tools .pick-leagues-k)," +
+      "html.mc-on .pl-panel :is(.pre-empty,.pre-note,.pick-leagues-k){color:var(--mc-raise-dim)!important}" +
+    "html.mc-on :is(.pre,.pm) .btn.primary{background:var(--line)!important;border-color:var(--line)!important;color:var(--mc-line-ink)!important}" +
+    "html.mc-on :is(.pre,.pm) .btn.primary:hover{background:color-mix(in srgb, var(--line) 85%, #000)!important}" +
+    // Coral (Lines): the club cards, the hovered tile, Play, the score strip and every red mark.
+    "html.mc-on .ko-club,html.mc-on .ko-club :is(.ko-club-name,.ko-arrow,.ko-figs),html.mc-on .ko-strip-side,html.mc-on .ko-strip-side *:not(.pre-stars):not(.pre-stars *){color:var(--mc-line-ink)!important}" +
+    "html.mc-on .ko-club :is(.ko-club-name,.ko-arrow):hover{color:var(--mc-line-ink)!important;opacity:.8}" +
+    "html.mc-on :is(.pm-tile:hover,.pm-tile:focus-visible) :is(.pm-title,.pm-desc),html.mc-on :is(.ko-tile:hover:not(:disabled),.ko-tile:focus-visible) :is(.ko-tile-k,.ko-tile-sub,.ko-tile-icon){color:var(--mc-line-ink)!important}" +
+    "html.mc-on .pm-title::before{background:var(--mc-line-ink)!important}" +
+    "html.mc-on .pm-desc{color:var(--text)!important}" +
+    "html.mc-on :is(.ko-who,.ko-region,.ko-region .ko-arrow:hover,.ko-strip-vs,.ko-strip-score,.ko-tile-icon,.ko-tile-k){color:var(--mc-line-txt)!important}" +
+    "html.mc-on .ko-card.away .ko-who{color:var(--mc-acc-ink)!important}" +
+    "html.mc-on :is(.ko-region,.ko-tile,.ko-strip) :is(.ko-arrow,.ko-tile-sub,.ko-strip-name){color:var(--text)!important}" +
+    "html.mc-on :is(.ko-play-big,.ko-btn.red,.ko-chip:hover,.ko-list-club:hover:not(:disabled)){background:var(--line)!important;color:var(--mc-line-ink)!important}" +
+    "html.mc-on :is(.ko-play-big:hover,.ko-btn.red:hover){background:color-mix(in srgb, var(--line) 85%, #000)!important}" +
+    "html.mc-on .ko-x:hover,html.mc-on .ko-set-row .ko-arrow:hover{color:var(--line)!important}" +
+    "html.mc-on .ko-form-row input[type='range']{accent-color:var(--line)}" +
+    "html.mc-on .ko-tm .pcard.ko-picked{box-shadow:0 0 0 3px var(--line), 0 2px 7px rgba(0,0,0,.16)!important}" +
+    "html.mc-on :is(.ko-tm .pcard.empty.ko-slot-add,.ko-bench-add):hover{border-color:var(--line)!important;color:var(--mc-line-txt)!important}" +
+    "html.mc-on .ko-tm-tab.on{border-bottom-color:var(--line)!important}" +
+    "html.mc-on .ko-tm .mp-tile.ko-tile-hot{background:var(--line)!important;color:var(--mc-line-ink)!important}" +
+    "html.mc-on .ko-list-custom{background:color-mix(in srgb, var(--line) 25%, transparent)!important}" +
+    // Velocity: the big coloured parts take your gradient, and the tile titles are written in it.
+    "html.mc-on.mc-vel :is(.pm-tile:hover,.pm-tile:focus-visible,.ko-club,.ko-strip-side,.ko-play-big,.ko-tile:hover:not(:disabled),.ko-tile:focus-visible){background:linear-gradient(135deg, var(--mc-g1), var(--mc-g2))!important}" +
+    "html.mc-on.mc-vel :is(.ko-club,.ko-strip-side,.ko-play-big) *:not(.pre-stars):not(.pre-stars *),html.mc-on.mc-vel :is(.ko-club,.ko-strip-side,.ko-play-big)," +
+      "html.mc-on.mc-vel :is(.pm-tile:hover,.pm-tile:focus-visible,.ko-tile:hover:not(:disabled),.ko-tile:focus-visible) :is(.pm-title,.pm-desc,.ko-tile-k,.ko-tile-sub,.ko-tile-icon){color:var(--mc-gx-ink)!important}" +
+    "html.mc-on.mc-vel .pm-tile:not(:hover):not(:focus-visible) .pm-title{background:linear-gradient(90deg, var(--mc-g1-ink), var(--mc-g2-ink));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}" +
+    "html.mc-on.mc-vel :is(.pm-tile,.ko-card,.ko-tile,.ko-panel,.ko-set,.ko-trio){border-radius:12px;overflow:hidden}" +
     // Modifier (by Filiphi) paints a few of its screens with fixed colours: give those yours when your colours are on.
     "html.mc-on .dg{background:var(--ground)!important;color:var(--text)!important}" +
     "html.mc-on .dg-h{background:var(--panel-2)!important;color:var(--text)!important}" +

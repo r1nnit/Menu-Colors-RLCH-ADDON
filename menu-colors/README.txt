@@ -1,5 +1,5 @@
 Menu Colors - an RLC Hub Addon Manager addon
-By r1nnit - for RL Career Hub 0.2.0-beta.35 - manager and player careers - MIT license
+By r1nnit - for RL Career Hub 0.2.0-beta.38 - manager and player careers - MIT license
 
 A "Colors" tab (next to Setup) to revamp the hub's look and change its colors at will.
 
@@ -37,6 +37,10 @@ A "Colors" tab (next to Setup) to revamp the hub's look and change its colors at
 - Reset (click twice to confirm) forgets your colors and your Custom preset.
 - Option: let Majors, Worlds and the transfer window keep their own event colors.
 - The game's own theme engine builds every shade from your Background, Panels, Lines and Accent.
+- Start screens and Kick Off (new in 2.1): with no career loaded, the start screens, Kick Off and the
+  World editor use the colors of the last career you loaded with Menu Colors on. Kick Off's own palette
+  follows yours: Lines for its coral and red, Panels for the white tiles, Buttons for the slate panels,
+  Accent for the away side. In Velocity the club cards, Play and the hovered tiles get your gradient.
 
 Works with other addons
 - Addons that use the game's colors follow yours automatically.
@@ -49,10 +53,22 @@ Good to know
 - Colors are saved with each career. Turn the addon on in a new career, or add it to a running
   career from the Setup tab.
 - The game's Dark mode has no effect while your colors are on (your Background and Panels decide).
-- The main menu keeps the game's colors (no career is loaded there).
+- The start screens remember your colors in RLC Hub Addon Manager's own window storage (not in a save).
+  Load a career with "Use my colors" off, or one that never picked colors, and they go back to the game's look.
 
 Install
 Put the "menu-colors" folder in Documents\RLC Hub Addon Manager\addons and restart RLC Hub Addon Manager.
+
+Update from an older version
+1. Close RLC Hub Addon Manager.
+2. In Documents\RLC Hub Addon Manager\addons, delete the old "menu-colors" folder.
+3. Put the new "menu-colors" folder in its place.
+4. Start RLC Hub Addon Manager again. The colors saved in your careers are kept.
+5. Load one of your careers once: from then on the start screens and Kick Off use its colors.
+
+Changes in 2.1.0
+- The start screens, Kick Off (new in RL Career Hub 0.2.0-beta.38) and the World editor use the colors
+  of the last career you loaded.
 
 Changes in 2.0.1
 - Fixed: loading a save could leave the hub on a blank dark screen (it froze while fading into the career's colors).

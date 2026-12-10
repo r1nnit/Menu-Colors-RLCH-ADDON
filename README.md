@@ -1,6 +1,6 @@
 # Menu Colors — an RLC Hub Addon Manager addon
 
-By **r1nnit** · for RL Career Hub 0.2.0-beta.35 · manager and player careers · MIT license
+By **r1nnit** · for RL Career Hub 0.2.0-beta.38 · manager and player careers · MIT license
 
 Change the hub's menu colors to anything you want. Adds a **Colors** tab next to Setup.
 
@@ -20,6 +20,7 @@ Change the hub's menu colors to anything you want. Adds a **Colors** tab next to
 - **Event colors** (optional): let Majors, Worlds and the transfer window keep their own colors.
 - **Use my colors** switch and a **Reset** button (click twice).
 - Saved with each career.
+- **Start screens and Kick Off (new in 2.1):** with no career loaded, the start screens, Kick Off and the World editor use the colors of the last career you loaded (with Menu Colors on). Kick Off's own palette follows yours: Lines for its coral and red, Panels for the white tiles, Buttons for the slate panels, Accent for the away side.
 
 ## Works with other addons
 
@@ -39,7 +40,21 @@ Built on the game's own theme engine, so the game's screens and addons that use 
 ## Good to know
 
 - The game's Dark mode has no effect while your colors are on.
-- The main menu keeps the game's colors (no career is loaded there).
+- The start screens remember your colors in RLC Hub Addon Manager's own window storage (not in a save). Load a career with **Use my colors** off, or one that never picked colors, and the start screens go back to the game's look.
+
+## Update from an older version
+
+1. Close RLC Hub Addon Manager.
+2. In `Documents\RLC Hub Addon Manager\addons`, delete the old `menu-colors` folder.
+3. Put the new `menu-colors` folder in its place.
+4. Start RLC Hub Addon Manager again. The colors saved in your careers are kept.
+5. Load one of your careers once: from then on the start screens and Kick Off use its colors.
+
+## Changes
+
+- **2.1.0**: the start screens, Kick Off (new in RL Career Hub 0.2.0-beta.38) and the World editor use the colors of the last career you loaded.
+- **2.0.1**: fixed the hub freezing on a blank screen when loading a save.
+- **2.0.0**: new Velocity look (gradient outlines and titles, lit background, optional motion), Y in your colors, Classic kept.
 
 ## License
 
